@@ -94,10 +94,8 @@ SHAREDSYMBOL void WINAPI ExitFARW()
 */
 SHAREDSYMBOL HANDLE WINAPI OpenPluginW(int OpenFrom, INT_PTR Item)
 {
-  const bool inEditor = OpenFrom == OPEN_EDITOR || OpenFrom == (OPEN_FROMMACRO | OPEN_EDITOR) ||
-                        OpenFrom == (OPEN_FROMMACRO | MACROAREA_EDITOR);
-  const bool inViewer = OpenFrom == OPEN_VIEWER || OpenFrom == (OPEN_FROMMACRO | OPEN_VIEWER) ||
-                        OpenFrom == (OPEN_FROMMACRO | MACROAREA_VIEWER);
+  const bool inEditor = OpenFrom == OPEN_EDITOR || OpenFrom == (OPEN_FROMMACRO | MACROAREA_EDITOR);
+  const bool inViewer = OpenFrom == OPEN_VIEWER || OpenFrom == (OPEN_FROMMACRO | MACROAREA_VIEWER);
   if (inEditor || inViewer) {
     if (Item == SpellingMenu && inViewer) {
       const wchar_t* items[] = {GetMsg(mSpellTitle), GetMsg(mSpellEditorOnly)};

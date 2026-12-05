@@ -161,6 +161,7 @@ class FarEditor : public LineSource
   struct SpellCursor {
     int line = -1;
     int pos = -1;
+    int totalLines = 0;
     int wordStart = -1;
     std::wstring word;
     bool editing = false;

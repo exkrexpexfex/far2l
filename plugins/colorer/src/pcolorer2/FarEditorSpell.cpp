@@ -90,6 +90,11 @@ std::vector<SpellWord> FarEditor::misspellings(std::wstring_view line, const Lin
                             (word.start < cursor->pos && word.start <= previous.pos && previous.pos <= word.end);
         }
       }
+      else if (textChanged && previous.pos == 0 && cursor->line + 1 == previous.line &&
+               cursor->totalLines + 1 == previous.totalLines) {
+        // Backspace at the start of a line leaves the caret at the join.
+        cursor->editing = word.start < cursor->pos && cursor->pos < word.end;
+      }
       if (cursor->editing) {
         return true;
       }

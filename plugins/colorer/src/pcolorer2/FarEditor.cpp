@@ -625,6 +625,7 @@ int FarEditor::editorEvent(int event, void* param)
       if (atCursor) {
         spellCursor.line = lno;
         spellCursor.pos = ei.CurPos;
+        spellCursor.totalLines = ei.TotalLines;
       }
       if (llen > 0) {
         const std::wstring_view text(egs.StringText, llen);
