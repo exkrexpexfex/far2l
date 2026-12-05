@@ -19,6 +19,7 @@ class SpellChecker
  public:
   enum class Status { Ready, LibraryUnavailable, DictionaryUnavailable };
   static constexpr char SystemLocale[] = "locale";
+  static std::vector<std::string> dictionaryTags(const std::string& language);
 
   SpellChecker();
   ~SpellChecker();

@@ -43,15 +43,29 @@ bool isUrl(std::wstring_view text, size_t start, size_t end)
   return text.substr(end, 3) == L"://" || text.substr(start, 4) == L"www.";
 }
 
+std::string localeTag(const char* locale)
+{
+  std::string tag = locale ? locale : "";
+  tag = tag.substr(0, tag.find_first_of(".@"));
+  const auto language = tag.substr(0, tag.find_first_of("_-"));
+  // POSIX locale names start with a language code. A bare codeset (e.g. UTF-8) has none.
+  if (language.size() < 2 || language.size() > 3 ||
+      language.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string::npos ||
+      (tag.size() != language.size() && tag.size() < language.size() + 3)) {
+    return {};
+  }
+  return tag;
+}
+
 std::string localeLanguage()
 {
   for (int category : {LC_MESSAGES, LC_CTYPE}) {
-    const char* locale = std::setlocale(category, nullptr);
-    std::string tag = locale ? locale : "";
-    tag = tag.substr(0, tag.find_first_of(".@"));
-    if (!tag.empty() && tag != "C" && tag != "POSIX") {
+    if (auto tag = localeTag(std::setlocale(category, nullptr)); !tag.empty()) {
       return tag;
     }
+  }
+  if (auto tag = localeTag(std::getenv("LANG")); !tag.empty()) {
+    return tag;
   }
   return "en_US";
 }
@@ -176,6 +190,16 @@ struct SpellChecker::Enchant
 SpellChecker::SpellChecker() = default;
 SpellChecker::~SpellChecker() = default;
 
+std::vector<std::string> SpellChecker::dictionaryTags(const std::string& language)
+{
+  if (language == SystemLocale) {
+    return {localeLanguage()};
+  }
+  std::vector<std::string> tags;
+  StrExplode(tags, language, ",");
+  return tags;
+}
+
 std::vector<std::string> SpellChecker::listDictionaries() const
 {
   std::vector<std::string> tags;
@@ -211,9 +235,7 @@ SpellChecker::Status SpellChecker::prepare(std::string_view newLanguage, bool re
     }
     enchant = std::move(backend);
   }
-  std::vector<std::string> tags;
-  StrExplode(tags, language == SystemLocale ? localeLanguage() : language, ",");
-  for (const auto& tag : tags) {
+  for (const auto& tag : dictionaryTags(language)) {
     if (auto* dict = enchant->requestDict(enchant->broker, tag.c_str())) {
       enchant->dictionaries.push_back(dict);
     }

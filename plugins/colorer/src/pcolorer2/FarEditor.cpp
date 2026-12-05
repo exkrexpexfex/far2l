@@ -602,6 +602,7 @@ int FarEditor::editorEvent(int event, void* param)
 
   const bool showSpelling = spellingEnabled && liveSpelling &&
                             spellingStatus() == SpellChecker::Status::Ready;
+  SpellCursor spellCursor;
   for (int lno = ei.TopScreenLine; lno < ei.TopScreenLine + WindowSizeY; lno++) {
     if (lno >= ei.TotalLines) {
       break;
@@ -619,9 +620,16 @@ int FarEditor::editorEvent(int event, void* param)
     info->EditorControl(ECTL_GETSTRING, &egs);
     int llen = egs.StringLength;
     std::vector<SpellWord> typos;
-    if (showSpelling && llen > 0) {
-      const std::wstring_view text(egs.StringText, llen);
-      typos = misspellings(text, l1, lno == ei.CurLine ? ei.CurPos : -1);
+    if (showSpelling) {
+      const bool atCursor = lno == ei.CurLine;
+      if (atCursor) {
+        spellCursor.line = lno;
+        spellCursor.pos = ei.CurPos;
+      }
+      if (llen > 0) {
+        const std::wstring_view text(egs.StringText, llen);
+        typos = misspellings(text, l1, atCursor ? &spellCursor : nullptr, param == EEREDRAW_CHANGE);
+      }
     }
     const auto paintSpelling = [&](int start, int end, const color& col) {
       auto typo = std::lower_bound(typos.begin(), typos.end(), start,
@@ -760,6 +768,8 @@ int FarEditor::editorEvent(int event, void* param)
       paint(ecp_cl.DestPos, ecp_cl.DestPos + 1, vertCrossColor);
     }
   }
+
+  previousSpellCursor = std::move(spellCursor);
 
   /// pair brackets
   PairMatch* pm = nullptr;

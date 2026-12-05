@@ -158,6 +158,14 @@ class FarEditor : public LineSource
   const std::string& defaultSpellLanguage;
   std::string spellLanguageOverride;
   const Region* commentRegion = nullptr;
+  struct SpellCursor {
+    int line = -1;
+    int pos = -1;
+    int wordStart = -1;
+    std::wstring word;
+    bool editing = false;
+  };
+  SpellCursor previousSpellCursor;
 
   int maxLineLength = 0;
   bool fullBackground = true;
@@ -204,7 +212,8 @@ class FarEditor : public LineSource
   void showOutliner(Outliner* outliner);
   void addFARColor(int lno, int s, int e, const color& col, bool add_style = true,
                    bool spellUnderline = false) const;
-  std::vector<SpellWord> misspellings(std::wstring_view line, const LineRegion* regions, int cursor);
+  std::vector<SpellWord> misspellings(std::wstring_view line, const LineRegion* regions,
+                                      SpellCursor* cursor, bool textChanged);
   const wchar_t* GetMsg(int msg) const;
 };
 #endif

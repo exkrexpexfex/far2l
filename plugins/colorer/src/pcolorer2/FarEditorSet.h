@@ -134,6 +134,7 @@ class FarEditorSet
 
   /** Shows editor actions menu */
   void openMenu(bool fullMenu = true);
+  void openSpellingMenu();
   /** Shows plugin's configuration dialog */
   void configure(bool fromEditor);
 

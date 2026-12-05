@@ -29,7 +29,7 @@ bool markdownProse(const LineRegion& span)
 }
 
 std::vector<SpellWord> FarEditor::misspellings(std::wstring_view line, const LineRegion* regions,
-                                               int cursor)
+                                               SpellCursor* cursor, bool textChanged)
 {
   if (line.empty()) {
     return {};
@@ -70,14 +70,31 @@ std::vector<SpellWord> FarEditor::misspellings(std::wstring_view line, const Lin
 
   auto words = spellWords(line, length);
   words.erase(std::remove_if(words.begin(), words.end(), [&](const SpellWord& word) {
-    if (word.start <= cursor && cursor <= word.end) {
-      return true;
-    }
     if (!plain && std::find(prose.begin() + word.start, prose.begin() + word.end, 0) !=
                       prose.begin() + word.end) {
       return true;
     }
-    return spellChecker.check(line.substr(word.start, word.end - word.start)) <= 0;
+    const auto token = line.substr(word.start, word.end - word.start);
+    if (cursor && word.start <= cursor->pos && cursor->pos <= word.end) {
+      cursor->wordStart = word.start;
+      cursor->word = token;
+      const auto& previous = previousSpellCursor;
+      if (cursor->line == previous.line) {
+        if (word.start == previous.wordStart && token == previous.word) {
+          cursor->editing = previous.editing;
+        }
+        else if (textChanged) {
+          // Typing or joining words can put the old caret inside the new token.
+          // After a separator the caret is at the start of the following token.
+          cursor->editing = word.start == previous.wordStart ||
+                            (word.start < cursor->pos && word.start <= previous.pos && previous.pos <= word.end);
+        }
+      }
+      if (cursor->editing) {
+        return true;
+      }
+    }
+    return spellChecker.check(token) <= 0;
   }), words.end());
   return words;
 }

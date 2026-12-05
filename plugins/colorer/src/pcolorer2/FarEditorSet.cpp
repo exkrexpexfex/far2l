@@ -120,11 +120,9 @@ FarEditorSet::~FarEditorSet()
 
 void FarEditorSet::openMenu(bool fullMenu)
 {
-  const std::array<int, 18> iMenuItems {
+  const std::array<int, 12> iMenuItems {
       mListTypes,    mMatchPair,      mSelectBlock, mSelectPair,      mListFunctions, mFindErrors,
-      mSelectRegion, mLocateFunction, -1,           mUpdateHighlight, mReloadBase,    mConfigure,
-      -1,            mSpellEnable,    mSpellCorrect, mSpellLive,      mSpellLanguage,
-      mSpellDefaultLanguage};
+      mSelectRegion, mLocateFunction, -1,           mUpdateHighlight, mReloadBase,    mConfigure};
 
   try {
     FarMenuItem menuElements[6] {};
@@ -189,13 +187,6 @@ void FarEditorSet::openMenu(bool fullMenu)
       }
       else {
         editorMenu[i].Text = GetMsg(action);
-        if ((action == mSpellEnable && Opt.spellingEnabled) ||
-            (action == mSpellLive && Opt.liveSpelling)) {
-          editorMenu[i].Flags |= MIF_CHECKED;
-        }
-        if (!Opt.spellingEnabled && (action == mSpellCorrect || action == mSpellLive)) {
-          editorMenu[i].Flags |= MIF_DISABLE;
-        }
       }
     }
 
@@ -205,24 +196,8 @@ void FarEditorSet::openMenu(bool fullMenu)
     if (!editor) {
       throw Exception("Can't find current editor in array.");
     }
-    const wchar_t* spellStatus = nullptr;
-    if (Opt.spellingEnabled) {
-      switch (editor->spellingStatus()) {
-        case SpellChecker::Status::Ready:
-          if (!spellChecker.unavailableDictionaries().empty()) {
-            spellStatus = GetMsg(mSpellPartialStatus);
-          }
-          break;
-        case SpellChecker::Status::LibraryUnavailable:
-          spellStatus = GetMsg(mSpellLibraryStatus);
-          break;
-        case SpellChecker::Status::DictionaryUnavailable:
-          spellStatus = GetMsg(mSpellDictionaryStatus);
-          break;
-      }
-    }
     int res = Info.Menu(Info.ModuleNumber, -1, -1, 0, FMENU_WRAPMODE | FMENU_USEEXT,
-                        GetMsg(mName), spellStatus, L"menu", nullptr, nullptr,
+                        GetMsg(mName), nullptr, L"menu", nullptr, nullptr,
                         reinterpret_cast<const FarMenuItem*>(editorMenu), iMenuItems.size());
     switch (res < 0 ? -1 : iMenuItems[res]) {
       case mListTypes:
@@ -258,6 +233,65 @@ void FarEditorSet::openMenu(bool fullMenu)
       case mConfigure:
         configure(true);
         break;
+    }
+  } catch (Exception& e) {
+    COLORER_LOG_ERROR("%", e.what());
+    UnicodeString msg("openMenu: ");
+    msg.append(e.what());
+    showExceptionMessage(&msg);
+    disableColorer();
+  }
+}
+
+void FarEditorSet::openSpellingMenu()
+{
+  if (!Opt.rEnabled) {
+    openMenu();
+    return;
+  }
+
+  try {
+    auto* editor = getCurrentEditor();
+    if (!editor) {
+      editor = addCurrentEditor();
+    }
+
+    constexpr std::array<int, 5> actions {
+        mSpellEnable, mSpellCorrect, mSpellLive, mSpellLanguage, mSpellDefaultLanguage};
+    std::array<FarMenuItemEx, actions.size()> menu {};
+    for (size_t i = 0; i < actions.size(); ++i) {
+      const int action = actions[i];
+      menu[i].Text = GetMsg(action);
+      if ((action == mSpellEnable && Opt.spellingEnabled) ||
+          (action == mSpellLive && Opt.liveSpelling)) {
+        menu[i].Flags |= MIF_CHECKED;
+      }
+      if (!Opt.spellingEnabled && (action == mSpellCorrect || action == mSpellLive)) {
+        menu[i].Flags |= MIF_DISABLE;
+      }
+    }
+    menu.front().Flags |= MIF_SELECTED;
+
+    const wchar_t* spellStatus = nullptr;
+    if (Opt.spellingEnabled) {
+      switch (editor->spellingStatus()) {
+        case SpellChecker::Status::Ready:
+          if (!spellChecker.unavailableDictionaries().empty()) {
+            spellStatus = GetMsg(mSpellPartialStatus);
+          }
+          break;
+        case SpellChecker::Status::LibraryUnavailable:
+          spellStatus = GetMsg(mSpellLibraryStatus);
+          break;
+        case SpellChecker::Status::DictionaryUnavailable:
+          spellStatus = GetMsg(mSpellDictionaryStatus);
+          break;
+      }
+    }
+    const int choice = Info.Menu(Info.ModuleNumber, -1, -1, 0, FMENU_WRAPMODE | FMENU_USEEXT,
+                                 GetMsg(mSpellTitle), spellStatus, L"spellcheck", nullptr, nullptr,
+                                 reinterpret_cast<const FarMenuItem*>(menu.data()), menu.size());
+    switch (choice < 0 ? -1 : actions[choice]) {
       case mSpellEnable:
         Opt.spellingEnabled = !Opt.spellingEnabled;
         SaveSettings();
@@ -285,7 +319,7 @@ void FarEditorSet::openMenu(bool fullMenu)
     }
   } catch (Exception& e) {
     COLORER_LOG_ERROR("%", e.what());
-    UnicodeString msg("openMenu: ");
+    UnicodeString msg("openSpellingMenu: ");
     msg.append(e.what());
     showExceptionMessage(&msg);
     disableColorer();
@@ -300,7 +334,7 @@ void FarEditorSet::chooseSpellLanguage(FarEditor& editor, bool forFile)
   const auto& unavailable = spellChecker.unavailableDictionaries();
   std::vector<std::string> explicitTags;
   if (current != SpellChecker::SystemLocale) {
-    StrExplode(explicitTags, current, ",");
+    explicitTags = SpellChecker::dictionaryTags(current);
   }
   std::set<std::string> selectedTags(explicitTags.begin(), explicitTags.end());
   // Keep saved choices visible even if their providers are temporarily unavailable.
@@ -328,8 +362,20 @@ void FarEditorSet::chooseSpellLanguage(FarEditor& editor, bool forFile)
     cursor = firstDictionary + (firstSelected - tags.begin());
   }
   std::vector<FarMenuItemEx> items(firstDictionary + tags.size());
-  items[locale].Text = GetMsg(mSpellSystemLocale);
-  items[inherit].Text = GetMsg(mSpellUseDefault);
+  const auto dictionaryLabel = [](const wchar_t* title, const std::string& language) {
+    std::wstring names;
+    for (const auto& tag : SpellChecker::dictionaryTags(language)) {
+      if (!names.empty()) {
+        names += L", ";
+      }
+      names += MB2Wide(tag.c_str());
+    }
+    return std::wstring(title) + L" (" + names + L")";
+  };
+  const auto localeLabel = dictionaryLabel(GetMsg(mSpellSystemLocale), SpellChecker::SystemLocale);
+  const auto defaultLabel = dictionaryLabel(GetMsg(mSpellUseDefault), Opt.spellLanguage);
+  items[locale].Text = localeLabel.c_str();
+  items[inherit].Text = defaultLabel.c_str();
   items[firstDictionary - 1].Flags = MIF_SEPARATOR;
   for (size_t i = 0; i < labels.size(); ++i) {
     items[firstDictionary + i].Text = labels[i].c_str();
