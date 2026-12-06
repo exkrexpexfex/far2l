@@ -160,7 +160,7 @@ struct SpellChecker::Enchant
 #else
     const char* names[] = {"libenchant-2.so.2"};
 #endif
-    const char* configuredPath = std::getenv("FAR2L_ENCHANT_LIBRARY");
+    const char* configuredPath = std::getenv("FARCOLORER_ENCHANT_LIBRARY");
     if (configuredPath && *configuredPath) {
       if (*configuredPath == '/') {
         library = dlopen(configuredPath, RTLD_NOW | RTLD_LOCAL);

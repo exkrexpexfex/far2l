@@ -26,15 +26,23 @@ const UnicodeString DFirstLineBytes("firstlinebytes");
 
 FarEditor::FarEditor(PluginStartupInfo* inf, ParserFactory* pf, SpellChecker& checker,
                      const bool& spellingEnabled, const bool& liveSpelling,
+                     const bool& checkStringLiterals,
                      const std::string& defaultSpellLanguage)
     : info(inf), parserFactory(pf), spellChecker(checker), spellingEnabled(spellingEnabled),
-      liveSpelling(liveSpelling), defaultSpellLanguage(defaultSpellLanguage)
+      liveSpelling(liveSpelling), checkStringLiterals(checkStringLiterals),
+      defaultSpellLanguage(defaultSpellLanguage)
 {
   UnicodeString dso("def:Outlined");
   UnicodeString dse("def:Error");
   UnicodeString comment("def:Comment");
+  UnicodeString string("def:String");
+  UnicodeString stringContent("def:StringContent");
+  UnicodeString stringEdge("def:StringEdge");
   baseEditor = std::make_unique<BaseEditor>(parserFactory, this);
   commentRegion = parserFactory->getHrcLibrary().getRegion(&comment);
+  stringRegion = parserFactory->getHrcLibrary().getRegion(&string);
+  stringContentRegion = parserFactory->getHrcLibrary().getRegion(&stringContent);
+  stringEdgeRegion = parserFactory->getHrcLibrary().getRegion(&stringEdge);
   const Region* def_Outlined = parserFactory->getHrcLibrary().getRegion(&dso);
   const Region* def_Error = parserFactory->getHrcLibrary().getRegion(&dse);
   structOutliner = std::make_unique<Outliner>(baseEditor.get(), def_Outlined);

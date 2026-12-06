@@ -98,7 +98,8 @@ enum {
   mSpellUnavailableLabel,
   mSpellHistorySaveFailed,
   mSpellMarkedPrompt,
-  mSpellEditorOnly
+  mSpellEditorOnly,
+  mSpellStringLiterals
 };
 
 uUnicodeString GetConfigPath(const UnicodeString& sub);

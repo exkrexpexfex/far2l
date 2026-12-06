@@ -67,7 +67,7 @@ class FarEditor : public LineSource
   /** Creates FAR editor instance.
    */
   FarEditor(PluginStartupInfo* inf, ParserFactory* pf, SpellChecker& checker,
-            const bool& spellingEnabled, const bool& liveSpelling,
+            const bool& spellingEnabled, const bool& liveSpelling, const bool& checkStringLiterals,
             const std::string& defaultSpellLanguage);
   /** Drops this editor */
   ~FarEditor() override = default;
@@ -155,9 +155,13 @@ class FarEditor : public LineSource
   SpellChecker& spellChecker;
   const bool& spellingEnabled;
   const bool& liveSpelling;
+  const bool& checkStringLiterals;
   const std::string& defaultSpellLanguage;
   std::string spellLanguageOverride;
   const Region* commentRegion = nullptr;
+  const Region* stringRegion = nullptr;
+  const Region* stringContentRegion = nullptr;
+  const Region* stringEdgeRegion = nullptr;
   struct SpellCursor {
     int line = -1;
     int pos = -1;

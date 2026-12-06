@@ -261,9 +261,14 @@ $# Spell checking#
     Unavailable dictionaries are marked. Reopen the list after installing one
     to retry loading it.
 
+  #6 Check string literals#
+    Checks text in recognized string regions. Escapes, delimiters, and
+    regular-expression regions are skipped where Colorer identifies them.
+    This option is off by default.
+
     The Spell checking menu reports an unavailable library or dictionary
     when spelling is enabled. If the Enchant 2 library is installed outside
-    the loader's search path, set #FAR2L_ENCHANT_LIBRARY# to its absolute path
+    the loader's search path, set #FARCOLORER_ENCHANT_LIBRARY# to its absolute path
     in far2l's environment.
 
 @hrd

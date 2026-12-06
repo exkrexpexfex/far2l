@@ -105,6 +105,7 @@ struct Options
   bool drawSyntax;
   bool spellingEnabled;
   bool liveSpelling;
+  bool checkStringLiterals;
   std::string spellLanguage;
   int viewerColoring;
   bool oldOutline;

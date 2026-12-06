@@ -8,6 +8,50 @@ const UnicodeString textType("text");
 const UnicodeString defaultType("default");
 const UnicodeString markdownType("markdown");
 
+std::wstring cursorContext(std::wstring_view line, size_t cursor)
+{
+  constexpr size_t contextLength = 24;
+  cursor = std::min(cursor, line.size());
+  const size_t start = cursor > contextLength ? cursor - contextLength : 0;
+  const size_t end = std::min(line.size(), cursor + contextLength);
+  std::wstring context;
+  if (start > 0) {
+    context += L"\u2026";
+  }
+  context += L'\"';
+  const auto appendCharacter = [&](wchar_t ch) {
+    switch (ch) {
+      case L'\\':
+        context += L"\\\\";
+        break;
+      case L'\"':
+        context += L"\\\"";
+        break;
+      case L'\t':
+        context += L"\\t";
+        break;
+      case L'\r':
+        context += L"\\r";
+        break;
+      default:
+        context += ch < 0x20 || ch == 0x7f ? L'?' : ch;
+        break;
+    }
+  };
+  for (size_t i = start; i < cursor; ++i) {
+    appendCharacter(line[i]);
+  }
+  context += L'|';
+  for (size_t i = cursor; i < end; ++i) {
+    appendCharacter(line[i]);
+  }
+  context += L'\"';
+  if (end < line.size()) {
+    context += L"\u2026";
+  }
+  return context;
+}
+
 bool markdownProse(const LineRegion& span)
 {
   if (span.scheme && span.scheme->getFileType() &&
@@ -53,8 +97,22 @@ std::vector<SpellWord> FarEditor::misspellings(std::wstring_view line, const Lin
       if (start == end) {
         continue;
       }
-      const bool check = markdown ? markdownProse(*span) :
+      bool check = markdown ? markdownProse(*span) :
           span->region && commentRegion && span->region->hasParent(commentRegion);
+      if (checkStringLiterals && !markdown && span->region && stringRegion &&
+          span->region->hasParent(stringRegion)) {
+        const auto& name = span->region->getName();
+        const UnicodeString stringContentName("def:StringContent");
+        const UnicodeString stringEdgeName("def:StringEdge");
+        const UnicodeString regexSchemeName("RE");
+        const bool stringContent = stringContentRegion && span->region->hasParent(stringContentRegion);
+        const bool stringEdge = stringEdgeRegion && span->region->hasParent(stringEdgeRegion);
+        const bool regex = span->scheme && span->scheme->getName() &&
+                           *span->scheme->getName() == regexSchemeName;
+        const bool excluded = stringContent || stringEdge || name == stringContentName ||
+                              name == stringEdgeName || regex;
+        check = !excluded;
+      }
       if (prose.empty()) {
         if (!check) {
           continue;
@@ -144,18 +202,24 @@ void FarEditor::correctSpelling()
   }
 
   EditorGetString source {editor.CurLine};
-  if (!info->EditorControl(ECTL_GETSTRING, &source) || !source.StringLength) {
+  if (!info->EditorControl(ECTL_GETSTRING, &source)) {
     showSpellMessage(mSpellNoWord);
+    return;
+  }
+  if (!source.StringLength) {
+    const auto context = cursorContext({}, 0);
+    showSpellMessage(mSpellNoWord, context.c_str());
     return;
   }
 
   std::wstring line(source.StringText, source.StringLength);
+  const auto context = cursorContext(line, editor.CurPos);
   const auto words = spellWords(line);
   const auto word = std::find_if(words.begin(), words.end(), [&](const SpellWord& span) {
     return span.start <= editor.CurPos && editor.CurPos <= span.end;
   });
   if (word == words.end()) {
-    showSpellMessage(mSpellNoWord);
+    showSpellMessage(mSpellNoWord, context.c_str());
     return;
   }
   const auto token = line.substr(word->start, word->end - word->start);
