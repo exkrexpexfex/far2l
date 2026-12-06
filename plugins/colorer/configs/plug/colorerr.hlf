@@ -17,6 +17,8 @@ $# Список разделов помощи FarColorer
 
     ~Настройка схем~@confighrc@
 
+    ~Проверка орфографии~@spellcheck@
+
     ~Об авторах~@author@
 
 @config
@@ -233,6 +235,12 @@ $# Меню операций#
 @spellcheck
 $# Проверка орфографии#
 
+  Проверка орфографии - отдельный компонент плагина ~FarColorer~@contents@.
+
+  Проверка орфографии использует библиотеку #Enchant# при её наличии в Вашей системе.
+   Enchant официальный сайт: ~https://rrthomas.github.io/enchant~@https://rrthomas.github.io/enchant@
+   Enchant в репозиториях: ~https://repology.org/project/enchant/versions~@https://repology.org/project/enchant/versions@
+
   В редакторе нажмите #F11# и выберите #Проверка орфографии# в меню плагинов.
 
   #1 Включить проверку орфографии#
@@ -321,3 +329,5 @@ $# Об авторах#
 
     #ctapmex#  (Алексей Добрунов).
            email  : ctapmex at ctapmex dot com
+
+   #exkrexpexfex#: компонент ~Проверки орфографии~@spellcheck@
