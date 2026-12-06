@@ -7,6 +7,9 @@ namespace
 const UnicodeString textType("text");
 const UnicodeString defaultType("default");
 const UnicodeString markdownType("markdown");
+const UnicodeString htmlType("html");
+const UnicodeString phpType("php");
+const UnicodeString backgroundTextRegion("def:Text");
 
 std::wstring cursorContext(std::wstring_view line, size_t cursor)
 {
@@ -81,6 +84,7 @@ std::vector<SpellWord> FarEditor::eligibleSpellWords(std::wstring_view line, con
   const auto* type = getFileType();
   const bool plain = !type || type->getName() == textType || type->getName() == defaultType;
   const bool markdown = type && type->getName() == markdownType;
+  const bool checkHtmlProse = type && (type->getName() == htmlType || type->getName() == phpType);
   const int lineLength = static_cast<int>(line.size());
   const int length = maxLineLength > 0 ? std::min(maxLineLength, lineLength) : lineLength;
   std::vector<unsigned char> prose;
@@ -97,8 +101,10 @@ std::vector<SpellWord> FarEditor::eligibleSpellWords(std::wstring_view line, con
       if (start == end) {
         continue;
       }
-      bool check = markdown ? markdownProse(*span) :
-          span->region && commentRegion && span->region->hasParent(commentRegion);
+      const bool htmlProse = checkHtmlProse &&
+                             (!span->region || span->region->getName() == backgroundTextRegion);
+      bool check = htmlProse || (markdown ? markdownProse(*span) :
+          span->region && commentRegion && span->region->hasParent(commentRegion));
       if (checkStringLiterals && !markdown && span->region && stringRegion &&
           span->region->hasParent(stringRegion)) {
         const auto& name = span->region->getName();
