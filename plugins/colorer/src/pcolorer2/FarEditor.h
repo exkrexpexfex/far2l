@@ -217,7 +217,8 @@ class FarEditor : public LineSource
   void showOutliner(Outliner* outliner);
   void addFARColor(int lno, int s, int e, const color& col, bool add_style = true,
                    bool spellUnderline = false) const;
-  std::vector<SpellWord> eligibleSpellWords(std::wstring_view line, const LineRegion* regions);
+  std::vector<SpellWord> eligibleSpellWords(std::wstring_view line, const LineRegion* regions,
+                                            bool fullPlainLine = false);
   std::vector<SpellWord> misspellings(std::wstring_view line, const LineRegion* regions,
                                       SpellCursor* cursor, bool textChanged);
   const wchar_t* GetMsg(int msg) const;

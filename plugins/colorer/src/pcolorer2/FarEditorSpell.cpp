@@ -72,7 +72,8 @@ bool markdownProse(const LineRegion& span)
 }
 }
 
-std::vector<SpellWord> FarEditor::eligibleSpellWords(std::wstring_view line, const LineRegion* regions)
+std::vector<SpellWord> FarEditor::eligibleSpellWords(std::wstring_view line, const LineRegion* regions,
+                                                     bool fullPlainLine)
 {
   if (line.empty()) {
     return {};
@@ -127,7 +128,7 @@ std::vector<SpellWord> FarEditor::eligibleSpellWords(std::wstring_view line, con
 
   std::vector<SpellWord> words;
   if (plain) {
-    words = spellWords(line, length);
+    words = spellWords(line, fullPlainLine ? line.size() : length);
   }
   else {
     // Treat excluded syntax spans (including source escapes) as word
@@ -246,7 +247,7 @@ void FarEditor::correctSpelling()
   std::wstring line(source.StringText, source.StringLength);
   const auto context = cursorContext(line, editor.CurPos);
   const auto* regions = baseEditor->getLineRegions(editor.CurLine);
-  const auto words = eligibleSpellWords(line, regions);
+  const auto words = eligibleSpellWords(line, regions, /*fullPlainLine=*/true);
   const auto word = std::find_if(words.begin(), words.end(), [&](const SpellWord& span) {
     return span.start <= editor.CurPos && editor.CurPos <= span.end;
   });
