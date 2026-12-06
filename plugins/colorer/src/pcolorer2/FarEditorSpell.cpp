@@ -72,8 +72,7 @@ bool markdownProse(const LineRegion& span)
 }
 }
 
-std::vector<SpellWord> FarEditor::misspellings(std::wstring_view line, const LineRegion* regions,
-                                               SpellCursor* cursor, bool textChanged)
+std::vector<SpellWord> FarEditor::eligibleSpellWords(std::wstring_view line, const LineRegion* regions)
 {
   if (line.empty()) {
     return {};
@@ -141,7 +140,12 @@ std::vector<SpellWord> FarEditor::misspellings(std::wstring_view line, const Lin
       const auto nextRun = std::find(prose.begin() + start, prose.end(), 0);
       const size_t end = static_cast<size_t>(nextRun - prose.begin());
       if (start < end) {
-        auto runWords = spellWords(line.substr(start, end - start));
+        // Keep the rest of the source available as lookahead when the run
+        // reaches the scan limit. A word continuing past the limit is then
+        // skipped by spellWords instead of checked as a truncated prefix.
+        const bool reachesScanLimit = end == prose.size();
+        const auto run = reachesScanLimit ? line.substr(start) : line.substr(start, end - start);
+        auto runWords = spellWords(run, end - start);
         for (auto& word : runWords) {
           word.start += start;
           word.end += start;
@@ -151,6 +155,13 @@ std::vector<SpellWord> FarEditor::misspellings(std::wstring_view line, const Lin
       start = end;
     }
   }
+  return words;
+}
+
+std::vector<SpellWord> FarEditor::misspellings(std::wstring_view line, const LineRegion* regions,
+                                               SpellCursor* cursor, bool textChanged)
+{
+  auto words = eligibleSpellWords(line, regions);
   words.erase(std::remove_if(words.begin(), words.end(), [&](const SpellWord& word) {
     const auto token = line.substr(word.start, word.end - word.start);
     if (cursor && word.start <= cursor->pos && cursor->pos <= word.end) {
@@ -234,7 +245,8 @@ void FarEditor::correctSpelling()
 
   std::wstring line(source.StringText, source.StringLength);
   const auto context = cursorContext(line, editor.CurPos);
-  const auto words = spellWords(line);
+  const auto* regions = baseEditor->getLineRegions(editor.CurLine);
+  const auto words = eligibleSpellWords(line, regions);
   const auto word = std::find_if(words.begin(), words.end(), [&](const SpellWord& span) {
     return span.start <= editor.CurPos && editor.CurPos <= span.end;
   });
