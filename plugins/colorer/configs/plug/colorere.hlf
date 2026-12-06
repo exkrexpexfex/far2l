@@ -17,6 +17,8 @@ $# Contents#
 
     ~Schemes settings~@confighrc@
 
+    ~Spell checking~@spellcheck@
+
     ~About authors~@author@
 
 @config
@@ -229,6 +231,12 @@ some problems occurs in current syntax.
 @spellcheck
 $# Spell checking#
 
+  Spell checking is separate feature of ~FarColorer~@contents@ plugin.
+
+  Spell checking use #Enchant library# from your system.
+   Enchant official site: ~https://rrthomas.github.io/enchant~@https://rrthomas.github.io/enchant@
+   Enchant in repositories: ~https://repology.org/project/enchant/versions~@https://repology.org/project/enchant/versions@
+
   Open #Spell checking# from the editor's #F11# plugin commands menu.
 
   #1 Enable spell checking#
@@ -320,3 +328,5 @@ $# About authors#
 
     #ctapmex# (Aleksey Dobrunov)
            email  : ctapmex at ctapmex dot com
+
+   #exkrexpexfex#: feature ~Spell checking~@spellcheck@
