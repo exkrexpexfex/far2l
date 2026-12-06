@@ -104,11 +104,11 @@ std::vector<SpellWord> FarEditor::misspellings(std::wstring_view line, const Lin
         const auto& name = span->region->getName();
         const UnicodeString stringContentName("def:StringContent");
         const UnicodeString stringEdgeName("def:StringEdge");
-        const UnicodeString regexSchemeName("RE");
+        const UnicodeString regexSchemeSuffix(":RE");
         const bool stringContent = stringContentRegion && span->region->hasParent(stringContentRegion);
         const bool stringEdge = stringEdgeRegion && span->region->hasParent(stringEdgeRegion);
         const bool regex = span->scheme && span->scheme->getName() &&
-                           *span->scheme->getName() == regexSchemeName;
+                           span->scheme->getName()->endsWith(regexSchemeSuffix);
         const bool excluded = stringContent || stringEdge || name == stringContentName ||
                               name == stringEdgeName || regex;
         check = !excluded;
@@ -126,12 +126,32 @@ std::vector<SpellWord> FarEditor::misspellings(std::wstring_view line, const Lin
     }
   }
 
-  auto words = spellWords(line, length);
-  words.erase(std::remove_if(words.begin(), words.end(), [&](const SpellWord& word) {
-    if (!plain && std::find(prose.begin() + word.start, prose.begin() + word.end, 0) !=
-                      prose.begin() + word.end) {
-      return true;
+  std::vector<SpellWord> words;
+  if (plain) {
+    words = spellWords(line, length);
+  }
+  else {
+    // Treat excluded syntax spans (including source escapes) as word
+    // boundaries. Tokenize each eligible run separately, then translate its
+    // offsets back to the original line for painting and cursor handling.
+    for (size_t start = 0; start < prose.size();) {
+      while (start < prose.size() && !prose[start]) {
+        ++start;
+      }
+      const auto nextRun = std::find(prose.begin() + start, prose.end(), 0);
+      const size_t end = static_cast<size_t>(nextRun - prose.begin());
+      if (start < end) {
+        auto runWords = spellWords(line.substr(start, end - start));
+        for (auto& word : runWords) {
+          word.start += start;
+          word.end += start;
+          words.push_back(word);
+        }
+      }
+      start = end;
     }
+  }
+  words.erase(std::remove_if(words.begin(), words.end(), [&](const SpellWord& word) {
     const auto token = line.substr(word.start, word.end - word.start);
     if (cursor && word.start <= cursor->pos && cursor->pos <= word.end) {
       cursor->wordStart = word.start;
