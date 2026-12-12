@@ -113,7 +113,10 @@ std::vector<SpellWord> FarEditor::eligibleSpellWords(std::wstring_view line, con
     return words;
   }
 
-  std::vector<unsigned char> prose;
+  std::vector<unsigned char> prose(length);
+  // An explicit spell="no" (a recognized escape, a string edge) is a hard word boundary.
+  // Anything else keeps the original glue checks for the real neighboring character.
+  std::vector<unsigned char> hard(length);
   for (auto span = regions; span; span = span->next) {
     if (span->special) {
       continue;
@@ -124,14 +127,17 @@ std::vector<SpellWord> FarEditor::eligibleSpellWords(std::wstring_view line, con
       continue;
     }
     const bool check = spanSpellable(*span);
-    if (!check && prose.empty()) {
-      continue;
-    }
-    if (prose.empty()) {
-      prose.resize(length);
-    }
-    std::fill(prose.begin() + start, prose.begin() + end, check);
+    std::fill(prose.begin() + start, prose.begin() + end, static_cast<unsigned char>(check));
+    const bool explicitNo = span->region != nullptr && span->region->spellDecision() == Region::Spell::No;
+    std::fill(hard.begin() + start, hard.begin() + end, static_cast<unsigned char>(!check && explicitNo));
   }
+
+  const auto boundary = [&](size_t index) -> std::optional<wchar_t> {
+    if (index >= line.size() || hard[index]) {
+      return std::nullopt;
+    }
+    return line[index];
+  };
 
   for (size_t start = 0; start < prose.size();) {
     start = std::find(prose.begin() + start, prose.end(), 1) - prose.begin();
@@ -139,9 +145,11 @@ std::vector<SpellWord> FarEditor::eligibleSpellWords(std::wstring_view line, con
       break;
     }
     const size_t end = std::find(prose.begin() + start, prose.end(), 0) - prose.begin();
-    // Syntax gaps end a run. At the scan limit, keep lookahead to skip partial words.
-    const auto run = end == prose.size() ? line.substr(start) : line.substr(start, end - start);
-    appendSpellWords(words, run, end - start, start);
+    // At the scan limit the run keeps its tail, so the lookahead still sees the real text.
+    const bool toLineEnd = end == prose.size();
+    const auto run = toLineEnd ? line.substr(start) : line.substr(start, end - start);
+    appendSpellWords(words, run, end - start, start, start > 0 ? boundary(start - 1) : std::nullopt,
+                     toLineEnd ? std::nullopt : boundary(end));
     start = end;
   }
   return words;
@@ -258,10 +266,15 @@ void FarEditor::correctSpelling()
   if (result > 0) {
     std::vector<SpellWord> parts;
     splitSpellWord(parts, line, *word);
-    if (const auto* part = wordAtCaret(parts, editor.CurPos)) {
-      target = *part;
-      result = spellChecker.check(line.substr(target.start, target.end - target.start));
+    // The caret sits on a part that is never checked, such as the HTTP of HTTPSpeling.
+    const auto* part = wordAtCaret(parts, editor.CurPos);
+    if (part == nullptr) {
+      const auto context = cursorContext(line, editor.CurPos);
+      showSpellMessage(mSpellNoWord, context.c_str());
+      return;
     }
+    target = *part;
+    result = spellChecker.check(line.substr(target.start, target.end - target.start));
   }
   const auto token = line.substr(target.start, target.end - target.start);
   if (result <= 0) {

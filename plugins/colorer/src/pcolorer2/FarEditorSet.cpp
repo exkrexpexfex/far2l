@@ -283,7 +283,6 @@ void FarEditorSet::openSpellingMenu()
     }
 
     const bool excluded = isSpellingExcluded();
-    const bool canCorrect = Opt.spellingEnabled && !excluded;
     const auto prepareSpelling = [&] {
       if (excluded) {
         editor->spellingStatus(true);
@@ -292,95 +291,136 @@ void FarEditorSet::openSpellingMenu()
       return editor->prepareSpelling();
     };
     const auto checked = [](bool enabled) -> DWORD { return enabled ? MIF_CHECKED : MIF_NONE; };
-    const DWORD fileFlags = excluded ? MIF_DISABLE : MIF_NONE;
-    const struct {
-      int message;
-      DWORD flags;
-    } actions[] = {
-        {mSpellCorrect, canCorrect ? MIF_SELECTED : MIF_DISABLE},
-        {mSpellThisFileGroup, MIF_SEPARATOR},
-        {mSpellPlainText, fileFlags | checked(editor->getSpellAsPlainText())},
-        {mSpellLanguage, fileFlags},
-        {mSpellAllFilesGroup, MIF_SEPARATOR},
-        {mSpellEnable, checked(Opt.spellingEnabled) | (canCorrect ? MIF_NONE : MIF_SELECTED)},
-        {mSpellLive, checked(Opt.liveSpelling) | (Opt.spellingEnabled ? MIF_NONE : MIF_DISABLE)},
-        {mSpellStringLiterals, checked(Opt.checkStringLiterals)},
-        {mSpellDefaultLanguage, MIF_NONE},
-        {mSpellExcludeMask, MIF_NONE},
-    };
-    std::array<FarMenuItemEx, std::size(actions)> menu {};
-    for (size_t i = 0; i < menu.size(); ++i) {
-      menu[i].Flags = actions[i].flags;
-      menu[i].Text = GetMsg(actions[i].message);
-    }
+    // Space and Insert toggle the checkboxes and leave the menu open. Enter toggles and closes it.
+    const int breakKeys[] = {VK_SPACE, VK_INSERT, 0};
+    int selected = -1;
 
-    const wchar_t* spellStatus = excluded ? GetMsg(mSpellExcludedByMask) : nullptr;
-    if (canCorrect) {
-      switch (editor->spellingStatus()) {
-        case SpellChecker::Status::Ready:
-          if (!spellChecker.unavailableDictionaries().empty()) {
-            spellStatus = GetMsg(mSpellPartialStatus);
+    while (true) {
+      const bool canCorrect = Opt.spellingEnabled && !excluded;
+      const DWORD fileFlags = excluded ? MIF_DISABLE : MIF_NONE;
+      const struct {
+        int message;
+        DWORD flags;
+      } actions[] = {
+          {mSpellCorrect, canCorrect ? MIF_SELECTED : MIF_DISABLE},
+          {mSpellThisFileGroup, MIF_SEPARATOR},
+          {mSpellPlainText, fileFlags | checked(editor->getSpellAsPlainText())},
+          {mSpellLanguage, fileFlags},
+          {mSpellAllFilesGroup, MIF_SEPARATOR},
+          {mSpellEnable, checked(Opt.spellingEnabled) | (canCorrect ? MIF_NONE : MIF_SELECTED)},
+          {mSpellLive, checked(Opt.liveSpelling) | (Opt.spellingEnabled ? MIF_NONE : MIF_DISABLE)},
+          {mSpellStringLiterals, checked(Opt.checkStringLiterals)},
+          {mSpellDefaultLanguage, MIF_NONE},
+          {mSpellExcludeMask, MIF_NONE},
+      };
+      std::array<FarMenuItemEx, std::size(actions)> menu {};
+      for (size_t i = 0; i < menu.size(); ++i) {
+        menu[i].Flags = actions[i].flags;
+        menu[i].Text = GetMsg(actions[i].message);
+      }
+      if (selected >= 0 && static_cast<size_t>(selected) < menu.size() &&
+          !(menu[selected].Flags & (MIF_DISABLE | MIF_SEPARATOR))) {
+        for (auto& item : menu) {
+          item.Flags &= ~MIF_SELECTED;
+        }
+        menu[selected].Flags |= MIF_SELECTED;
+      }
+
+      const wchar_t* spellStatus = excluded ? GetMsg(mSpellExcludedByMask) : nullptr;
+      if (canCorrect) {
+        switch (editor->spellingStatus()) {
+          case SpellChecker::Status::Ready:
+            if (!spellChecker.unavailableDictionaries().empty()) {
+              spellStatus = GetMsg(mSpellPartialStatus);
+            }
+            break;
+          case SpellChecker::Status::LibraryUnavailable:
+            spellStatus = GetMsg(mSpellLibraryStatus);
+            break;
+          case SpellChecker::Status::DictionaryUnavailable:
+            spellStatus = GetMsg(mSpellDictionaryStatus);
+            break;
+        }
+      }
+
+      int breakCode = -1;
+      const int choice = Info.Menu(Info.ModuleNumber, -1, -1, 0, FMENU_WRAPMODE | FMENU_USEEXT,
+                                   GetMsg(mSpellTitle), spellStatus, L"spellcheck", breakKeys, &breakCode,
+                                   reinterpret_cast<const FarMenuItem*>(menu.data()), menu.size());
+      if (choice < 0) {
+        return;
+      }
+
+      selected = choice;
+      const int action = actions[choice].message;
+      const bool toggleItem =
+          action == mSpellEnable || action == mSpellLive || action == mSpellStringLiterals;
+      if (toggleItem) {
+        if (menu[choice].Flags & MIF_DISABLE) {
+          if (breakCode >= 0) {
+            continue;
           }
-          break;
-        case SpellChecker::Status::LibraryUnavailable:
-          spellStatus = GetMsg(mSpellLibraryStatus);
-          break;
-        case SpellChecker::Status::DictionaryUnavailable:
-          spellStatus = GetMsg(mSpellDictionaryStatus);
-          break;
-      }
-    }
-    const int choice = Info.Menu(Info.ModuleNumber, -1, -1, 0, FMENU_WRAPMODE | FMENU_USEEXT,
-                                 GetMsg(mSpellTitle), spellStatus, L"spellcheck", nullptr, nullptr,
-                                 reinterpret_cast<const FarMenuItem*>(menu.data()), menu.size());
-    const int action = choice < 0 ? -1 : actions[choice].message;
-    switch (action) {
-      case mSpellEnable:
-        Opt.spellingEnabled = !Opt.spellingEnabled;
-        break;
-      case mSpellCorrect:
-        if (canCorrect) {
-          editor->correctSpelling();
-        }
-        return;
-      case mSpellPlainText: {
-        const bool enabled = !editor->getSpellAsPlainText();
-        const auto section = spellFileSection(getCurrentFilePath());
-        if (!section.empty() &&
-            !saveSpellFileOption(spellHistoryIni, section, cSpellFilePlainText, enabled ? "1" : "")) {
-          editor->showSpellMessage(mSpellHistorySaveFailed);
           return;
         }
-        editor->setSpellAsPlainText(enabled);
+        switch (action) {
+          case mSpellEnable:
+            Opt.spellingEnabled = !Opt.spellingEnabled;
+            break;
+          case mSpellLive:
+            if (!Opt.liveSpelling && !prepareSpelling()) {
+              return;
+            }
+            Opt.liveSpelling = !Opt.liveSpelling;
+            break;
+          case mSpellStringLiterals:
+            Opt.checkStringLiterals = !Opt.checkStringLiterals;
+            break;
+        }
+        SaveSettings();
+        if (action == mSpellEnable && Opt.spellingEnabled) {
+          prepareSpelling();
+        }
         Info.EditorControl(ECTL_REDRAW, nullptr);
+        if (breakCode >= 0) {
+          continue;
+        }
         return;
       }
-      case mSpellLive:
-        if (!Opt.liveSpelling && !prepareSpelling()) {
+      if (breakCode >= 0) {
+        continue;
+      }
+
+      switch (action) {
+        case mSpellCorrect:
+          if (canCorrect) {
+            editor->correctSpelling();
+          }
+          return;
+        case mSpellPlainText: {
+          const bool enabled = !editor->getSpellAsPlainText();
+          const auto section = spellFileSection(getCurrentFilePath());
+          if (!section.empty() &&
+              !saveSpellFileOption(spellHistoryIni, section, cSpellFilePlainText, enabled ? "1" : "")) {
+            editor->showSpellMessage(mSpellHistorySaveFailed);
+            return;
+          }
+          editor->setSpellAsPlainText(enabled);
+          Info.EditorControl(ECTL_REDRAW, nullptr);
           return;
         }
-        Opt.liveSpelling = !Opt.liveSpelling;
-        break;
-      case mSpellStringLiterals:
-        Opt.checkStringLiterals = !Opt.checkStringLiterals;
-        break;
-      case mSpellLanguage:
-        chooseSpellLanguage(*editor, true);
-        return;
-      case mSpellDefaultLanguage:
-        chooseSpellLanguage(*editor, false);
-        return;
-      case mSpellExcludeMask:
-        configureSpellExclusions();
-        return;
-      default:
-        return;
+        case mSpellLanguage:
+          chooseSpellLanguage(*editor, true);
+          return;
+        case mSpellDefaultLanguage:
+          chooseSpellLanguage(*editor, false);
+          return;
+        case mSpellExcludeMask:
+          configureSpellExclusions();
+          return;
+        default:
+          return;
+      }
     }
-    SaveSettings();
-    if (action == mSpellEnable && Opt.spellingEnabled) {
-      prepareSpelling();
-    }
-    Info.EditorControl(ECTL_REDRAW, nullptr);
   } catch (Exception& e) {
     COLORER_LOG_ERROR("%", e.what());
     UnicodeString msg("openSpellingMenu: ");

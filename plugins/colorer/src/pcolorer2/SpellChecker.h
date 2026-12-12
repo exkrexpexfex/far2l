@@ -14,7 +14,8 @@ struct SpellWord
 };
 
 void appendSpellWords(std::vector<SpellWord>& words, std::wstring_view text, size_t limit,
-                      size_t offset = 0);
+                      size_t offset = 0, std::optional<wchar_t> leftContext = std::nullopt,
+                      std::optional<wchar_t> rightContext = std::nullopt);
 /** Splits a word into camelCase parts worth checking; short all-caps and one-letter parts are dropped. */
 void splitSpellWord(std::vector<SpellWord>& parts, std::wstring_view line, SpellWord word);
 

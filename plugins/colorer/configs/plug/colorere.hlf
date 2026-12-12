@@ -261,15 +261,16 @@ global setting again.
     Enables editor spell checking. This option is on by default.
 
   #5 Underline misspellings#
-    Underlines misspellings in plain text, prose in supported formats such as
-Markdown, HTML and TeX, and source comments. While you edit a word, its
-underline is paused. Finishing the word or moving the cursor out of it
-checks it again. This option is on by default.
+    Underlines misspellings. This option is on by default.
 
   #6 Check string literals#
     Checks text in recognized string regions. Escapes, delimiters, and
 regular-expression regions are skipped where Colorer identifies them.
 This option is off by default.
+
+  #Space#, #Insert# and #Enter# toggle items #4#, #5# and #6#.
+#Space# and #Insert# leave the menu open and show the new state.
+#Enter# changes the item and closes the menu.
 
 @??DefDictionaries
   #7 Default dictionaries...#

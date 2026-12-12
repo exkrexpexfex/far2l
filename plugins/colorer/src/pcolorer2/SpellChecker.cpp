@@ -95,9 +95,21 @@ bool loadSymbol(void* library, Function& function, const char* name)
   function = reinterpret_cast<Function>(dlsym(library, name));
   return function != nullptr;
 }
+
+// Characters that glue to a word, so an identifier is not checked in parts.
+bool sticksLeft(wchar_t ch)
+{
+  return std::iswdigit(ch) || ch == L'_' || ch == L'@' || ch == L'#' || ch == L'\\';
 }
 
-void appendSpellWords(std::vector<SpellWord>& words, std::wstring_view text, size_t limit, size_t offset)
+bool sticksRight(wchar_t ch)
+{
+  return std::iswdigit(ch) || ch == L'_';
+}
+}
+
+void appendSpellWords(std::vector<SpellWord>& words, std::wstring_view text, size_t limit, size_t offset,
+                      std::optional<wchar_t> leftContext, std::optional<wchar_t> rightContext)
 {
   limit = std::min(limit, text.size());
   for (size_t pos = 0; pos < limit;) {
@@ -124,9 +136,9 @@ void appendSpellWords(std::vector<SpellWord>& words, std::wstring_view text, siz
       }
     }
     else if (pos <= limit && pos - start <= 128 &&
-             (start == 0 || (!std::iswdigit(text[start - 1]) && text[start - 1] != L'_' &&
-                             text[start - 1] != L'@' && text[start - 1] != L'#' && text[start - 1] != L'\\')) &&
-             (pos == text.size() || (!std::iswdigit(text[pos]) && text[pos] != L'_'))) {
+             // At a run edge the context carries the real neighbor; nullopt is a hard boundary.
+             (start > 0 ? !sticksLeft(text[start - 1]) : (!leftContext || !sticksLeft(*leftContext))) &&
+             (pos < text.size() ? !sticksRight(text[pos]) : (!rightContext || !sticksRight(*rightContext)))) {
       words.push_back({static_cast<int>(offset + start), static_cast<int>(offset + pos)});
     }
   }
