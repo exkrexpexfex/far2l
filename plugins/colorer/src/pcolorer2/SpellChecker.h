@@ -13,8 +13,10 @@ struct SpellWord
   int end;
 };
 
-void appendSpellWords(std::vector<SpellWord>& words, std::wstring_view line, size_t begin, size_t end,
-                      bool lookahead);
+void appendSpellWords(std::vector<SpellWord>& words, std::wstring_view text, size_t limit,
+                      size_t offset = 0);
+/** Splits a word into camelCase parts worth checking; short all-caps and one-letter parts are dropped. */
+void splitSpellWord(std::vector<SpellWord>& parts, std::wstring_view line, SpellWord word);
 
 class SpellChecker
 {
