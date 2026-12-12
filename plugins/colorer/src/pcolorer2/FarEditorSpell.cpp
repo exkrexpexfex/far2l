@@ -7,6 +7,22 @@ namespace
 const UnicodeString spellTextParam("spell-text");
 const UnicodeString spellTextYes("yes");
 
+// Adjacent camelCase parts share a boundary: prefer the part holding the character under
+// the caret, then the word that ends at the caret.
+const SpellWord* wordAtCaret(const std::vector<SpellWord>& words, int caret)
+{
+  const SpellWord* ending = nullptr;
+  for (const auto& word : words) {
+    if (word.start <= caret && caret < word.end) {
+      return &word;
+    }
+    if (word.end == caret) {
+      ending = &word;
+    }
+  }
+  return ending;
+}
+
 std::wstring cursorContext(std::wstring_view line, size_t cursor)
 {
   constexpr size_t contextLength = 24;
@@ -93,7 +109,7 @@ std::vector<SpellWord> FarEditor::eligibleSpellWords(std::wstring_view line, con
   const int length = maxLineLength > 0 ? std::min(maxLineLength, lineLength) : lineLength;
   std::vector<SpellWord> words;
   if (spellAsPlainText) {
-    appendSpellWords(words, line, 0, fullPlainLine ? line.size() : length, true);
+    appendSpellWords(words, line, fullPlainLine ? line.size() : length);
     return words;
   }
 
@@ -123,8 +139,9 @@ std::vector<SpellWord> FarEditor::eligibleSpellWords(std::wstring_view line, con
       break;
     }
     const size_t end = std::find(prose.begin() + start, prose.end(), 0) - prose.begin();
-    // At the scan limit, keep lookahead to skip partial words.
-    appendSpellWords(words, line, start, end, end == prose.size());
+    // Syntax gaps end a run. At the scan limit, keep lookahead to skip partial words.
+    const auto run = end == prose.size() ? line.substr(start) : line.substr(start, end - start);
+    appendSpellWords(words, run, end - start, start);
     start = end;
   }
   return words;
@@ -134,13 +151,11 @@ std::vector<SpellWord> FarEditor::misspellings(std::wstring_view line, const Lin
                                                SpellCursor* cursor, bool textChanged)
 {
   const auto words = eligibleSpellWords(line, regions);
-  // Adjacent camelCase parts share a boundary; only the first one is under the caret.
-  bool cursorSeen = false;
+  const auto* cursorWord = cursor ? wordAtCaret(words, cursor->pos) : nullptr;
   std::vector<SpellWord> typos;
   for (const auto& word : words) {
     const auto token = line.substr(word.start, word.end - word.start);
-    if (cursor && !cursorSeen && word.start <= cursor->pos && cursor->pos <= word.end) {
-      cursorSeen = true;
+    if (cursor != nullptr && &word == cursorWord) {
       cursor->wordStart = word.start;
       cursor->word = token;
       const auto& previous = previousSpellCursor;
@@ -164,8 +179,16 @@ std::vector<SpellWord> FarEditor::misspellings(std::wstring_view line, const Lin
         continue;
       }
     }
-    if (spellChecker.check(token) > 0) {
-      typos.push_back(word);
+    std::vector<SpellWord> parts;
+    splitSpellWord(parts, line, word);
+    // A word the dictionary knows as a whole (PostgreSQL) is not split into camelCase parts.
+    if (parts.empty() || spellChecker.check(token) <= 0) {
+      continue;
+    }
+    for (const auto& part : parts) {
+      if (spellChecker.check(line.substr(part.start, part.end - part.start)) > 0) {
+        typos.push_back(part);
+      }
     }
   }
   return typos;
@@ -224,16 +247,23 @@ void FarEditor::correctSpelling()
   std::wstring line(source.StringText, source.StringLength);
   const auto* regions = spellAsPlainText ? nullptr : baseEditor->getLineRegions(editor.CurLine);
   const auto words = eligibleSpellWords(line, regions, /*fullPlainLine=*/true);
-  const auto word = std::find_if(words.begin(), words.end(), [&](const SpellWord& span) {
-    return span.start <= editor.CurPos && editor.CurPos <= span.end;
-  });
-  if (word == words.end()) {
+  const auto* word = wordAtCaret(words, editor.CurPos);
+  if (word == nullptr) {
     const auto context = cursorContext(line, editor.CurPos);
     showSpellMessage(mSpellNoWord, context.c_str());
     return;
   }
-  const auto token = line.substr(word->start, word->end - word->start);
-  const int result = spellChecker.check(token);
+  SpellWord target = *word;
+  int result = spellChecker.check(line.substr(word->start, word->end - word->start));
+  if (result > 0) {
+    std::vector<SpellWord> parts;
+    splitSpellWord(parts, line, *word);
+    if (const auto* part = wordAtCaret(parts, editor.CurPos)) {
+      target = *part;
+      result = spellChecker.check(line.substr(target.start, target.end - target.start));
+    }
+  }
+  const auto token = line.substr(target.start, target.end - target.start);
   if (result <= 0) {
     showSpellMessage(result == 0 ? mSpellCorrectWord : mSpellCheckFailed, token.c_str());
     return;
@@ -265,7 +295,7 @@ void FarEditor::correctSpelling()
   }
 
   const auto& replacement = suggestions[selected];
-  line.replace(word->start, word->end - word->start, replacement);
+  line.replace(target.start, target.end - target.start, replacement);
   const std::wstring eol = source.StringEOL ? source.StringEOL : L"";
   EditorSetString changed {editor.CurLine, line.c_str(), eol.c_str(), static_cast<int>(line.size())};
   EditorUndoRedo undo {};
@@ -283,7 +313,7 @@ void FarEditor::correctSpelling()
     return;
   }
 
-  EditorSetPosition position {editor.CurLine, word->start + static_cast<int>(replacement.size()),
+  EditorSetPosition position {editor.CurLine, target.start + static_cast<int>(replacement.size()),
                               -1, -1, -1, -1};
   info->EditorControl(ECTL_SETPOSITION, &position);
   info->EditorControl(ECTL_REDRAW, nullptr);
