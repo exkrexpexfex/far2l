@@ -14,15 +14,16 @@
 		Small parts based on markdown.hrc by Roman Kuzmin
 	</documentation><contributors><![CDATA[
 		Vladimir Panteleev <thecybershadow@gmail.com>
+		Aleksey Dobrunov <ctapmex@ctapmex.com>
 	]]></contributors></annotation>
 
-	<region name="Italic"        parent="def:StringEdge"     description="''Italic'' text"/>
-	<region name="Bold"          parent="def:TypeKeyword"    description="''Bold'' text"/>
-	<region name="ItalicBold"    parent="def:Label"          description="'''''Bold and italic''''' text"/>
-	<region name="Heading"       parent="def:Keyword"        description="== Heading text =="/>
-	<region name="ListText"      parent="def:Number"         description="* List text"/>
-	<region name="Preformatted"  parent="def:Directive"      description="Preformatted text"/>
-	<region name="LinkText"      parent="def:Tag"            description="[[Wiki|link]] or [http://external link]"/>
+	<region name="Italic"        parent="def:StringEdge" spell="yes" description="''Italic'' text"/>
+	<region name="Bold"          parent="def:TypeKeyword" spell="yes" description="''Bold'' text"/>
+	<region name="ItalicBold"    parent="def:Label" spell="yes" description="'''''Bold and italic''''' text"/>
+	<region name="Heading"       parent="def:Keyword" spell="yes" description="== Heading text =="/>
+	<region name="ListText"      parent="def:Number" spell="yes" description="* List text"/>
+	<region name="Preformatted"  parent="def:Directive" spell="no" description="Preformatted text"/>
+	<region name="LinkText"      parent="def:Tag" spell="yes" description="[[Wiki|link]] or [http://external link]"/>
 	<region name="Template"      parent="def:Label"          description="{{Template}}"/>
 	<region name="Parameter"     parent="def:Number"         description="{{{TemplateParameter}}}"/>
 

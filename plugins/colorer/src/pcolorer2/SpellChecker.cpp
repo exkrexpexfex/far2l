@@ -21,6 +21,50 @@ bool isLetter(wchar_t ch)
   return ch <= 0xffff ? Character::isLetter(ch) : std::iswalpha(ch);
 }
 
+bool isUpper(wchar_t ch)
+{
+  return ch <= 0xffff ? Character::isUpperCase(ch) : std::iswupper(ch);
+}
+
+bool isLower(wchar_t ch)
+{
+  return ch <= 0xffff ? Character::isLowerCase(ch) : std::iswlower(ch);
+}
+
+bool shortAllCaps(std::wstring_view text, size_t start, size_t end)
+{
+  if (end <= start || end - start > 5) {
+    return false;
+  }
+  return std::all_of(text.begin() + static_cast<std::ptrdiff_t>(start),
+                     text.begin() + static_cast<std::ptrdiff_t>(end), isUpper);
+}
+
+void appendSpellParts(std::vector<SpellWord>& words, std::wstring_view text, size_t start, size_t end)
+{
+  if (start > 0) {
+    const auto previous = text[start - 1];
+    if (previous == L'@' || previous == L'#' || previous == L'\\') {
+      return;
+    }
+  }
+
+  size_t part = start;
+  for (size_t i = start + 1; i <= end; ++i) {
+    const bool done = i == end;
+    const bool camel = !done && isLower(text[i - 1]) && isUpper(text[i]);
+    const bool acronym = !done && i + 1 < end && isUpper(text[i - 1]) && isUpper(text[i]) &&
+                         isLower(text[i + 1]);
+    if (!done && !camel && !acronym) {
+      continue;
+    }
+    if (i - part > 1 && !shortAllCaps(text, part, i)) {
+      words.push_back({static_cast<int>(part), static_cast<int>(i)});
+    }
+    part = i;
+  }
+}
+
 bool hasCyrillicLetters(std::wstring_view text)
 {
   return std::any_of(text.begin(), text.end(), [](wchar_t ch) {
@@ -78,36 +122,41 @@ bool loadSymbol(void* library, Function& function, const char* name)
 }
 }
 
-void appendSpellWords(std::vector<SpellWord>& words, std::wstring_view text, size_t limit, size_t offset)
+void appendSpellWords(std::vector<SpellWord>& words, std::wstring_view line, size_t begin, size_t end,
+                      bool lookahead)
 {
-  limit = std::min(limit, text.size());
-  for (size_t pos = 0; pos < limit;) {
-    if (!isLetter(text[pos])) {
+  end = std::min(end, line.size());
+  const size_t wordLimit = lookahead ? line.size() : end;
+  for (size_t pos = begin; pos < end;) {
+    if (!isLetter(line[pos])) {
       ++pos;
       continue;
     }
 
     const size_t start = pos++;
-    // Inspect the boundary character to detect words that extend past the limit.
-    while (pos < text.size() && pos <= limit) {
-      const auto ch = text[pos];
+    // Inspect the boundary character to detect words that extend past the end.
+    while (pos < wordLimit && pos <= end) {
+      const auto ch = line[pos];
       if (!isLetter(ch) && !isMark(ch) &&
-          !((ch == L'\'' || ch == L'\u2019') && pos + 1 < text.size() && isLetter(text[pos + 1]))) {
+          !((ch == L'\'' || ch == L'\u2019') && pos + 1 < wordLimit && isLetter(line[pos + 1]))) {
         break;
       }
       ++pos;
     }
 
-    if (isUrl(text, start, pos)) {
-      while (pos < limit && !std::iswspace(text[pos]) &&
-             text[pos] != L'>' && text[pos] != L')' && text[pos] != L'`' && text[pos] != L'"') {
+    // A word cut by a syntax boundary is only partly prose.
+    const bool cut = (start == begin && begin > 0 && isLetter(line[begin - 1])) ||
+                     (!lookahead && pos == end && end < line.size() && isLetter(line[end]));
+    if (isUrl(line, start, pos)) {
+      while (pos < end && !std::iswspace(line[pos]) &&
+             line[pos] != L'>' && line[pos] != L')' && line[pos] != L'`' && line[pos] != L'"') {
         ++pos;
       }
     }
-    else if (pos <= limit && pos - start <= 128 &&
-             (start == 0 || (!std::iswdigit(text[start - 1]) && text[start - 1] != L'_')) &&
-             (pos == text.size() || (!std::iswdigit(text[pos]) && text[pos] != L'_'))) {
-      words.push_back({static_cast<int>(offset + start), static_cast<int>(offset + pos)});
+    else if (!cut && pos <= end && pos - start <= 128 &&
+             (start == 0 || (!std::iswdigit(line[start - 1]) && line[start - 1] != L'_')) &&
+             (pos == line.size() || (!std::iswdigit(line[pos]) && line[pos] != L'_'))) {
+      appendSpellParts(words, line, start, pos);
     }
   }
 }

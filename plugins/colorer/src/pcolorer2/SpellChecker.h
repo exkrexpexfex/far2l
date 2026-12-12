@@ -13,8 +13,8 @@ struct SpellWord
   int end;
 };
 
-void appendSpellWords(std::vector<SpellWord>& words, std::wstring_view text, size_t limit,
-                      size_t offset = 0);
+void appendSpellWords(std::vector<SpellWord>& words, std::wstring_view line, size_t begin, size_t end,
+                      bool lookahead);
 
 class SpellChecker
 {
