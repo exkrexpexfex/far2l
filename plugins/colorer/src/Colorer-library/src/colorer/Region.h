@@ -11,6 +11,9 @@
 class Region
 {
  public:
+  /** Spell-check hint. Unset values inherit from the parent region. */
+  enum class Spell { Inherit, Yes, No };
+
   /** Full Qualified region name (<code>def:Text</code> for example) */
   [[nodiscard]]
   virtual const UnicodeString& getName() const
@@ -57,12 +60,30 @@ class Region
     return false;
   }
 
+  /** Explicit spell hint on this region. <code>Inherit</code> when the attribute is absent. */
+  [[nodiscard]] Spell getSpell() const { return spell; }
+
+  /** First explicit spell hint on this region or its parents. */
+  [[nodiscard]] Spell spellDecision() const
+  {
+    for (auto elem = this; elem != nullptr; elem = elem->getParent()) {
+      if (elem->spell != Spell::Inherit) {
+        return elem->spell;
+      }
+    }
+    return Spell::Inherit;
+  }
+
+  /** Human-text hint: an explicit <code>yes</code> on this region or an ancestor. */
+  [[nodiscard]] bool spellable() const { return spellDecision() == Spell::Yes; }
+
   /**
     Basic constructor.
     Used only by HrcLibrary.
   */
-  Region(UnicodeString _name, const UnicodeString* _description, const Region* _parent, const size_t _id)
-      : name(std::move(_name)),parent(_parent), id(_id)
+  Region(UnicodeString _name, const UnicodeString* _description, const Region* _parent, const size_t _id,
+         Spell _spell = Spell::Inherit)
+      : name(std::move(_name)), spell(_spell), parent(_parent), id(_id)
   {
     if (_description != nullptr) {
       description = std::make_unique<UnicodeString>(*_description);
@@ -79,6 +100,7 @@ class Region
  protected:
   UnicodeString name;
   uUnicodeString description;
+  Spell spell;
   const Region* parent;
 
   /** unique id of Region */

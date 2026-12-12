@@ -23,6 +23,7 @@ const UnicodeString DHotkey("hotkey");
 const UnicodeString DFavorite("favorite");
 const UnicodeString DFirstLines("firstlines");
 const UnicodeString DFirstLineBytes("firstlinebytes");
+const UnicodeString DSpellText("spell-text");
 
 FarEditor::FarEditor(PluginStartupInfo* inf, ParserFactory* pf, SpellChecker& checker,
                      const bool& checkStringLiterals,
@@ -32,15 +33,11 @@ FarEditor::FarEditor(PluginStartupInfo* inf, ParserFactory* pf, SpellChecker& ch
 {
   UnicodeString dso("def:Outlined");
   UnicodeString dse("def:Error");
-  UnicodeString comment("def:Comment");
   UnicodeString string("def:String");
-  UnicodeString stringContent("def:StringContent");
-  UnicodeString stringEdge("def:StringEdge");
+  UnicodeString text("def:Text");
   baseEditor = std::make_unique<BaseEditor>(parserFactory, this);
-  commentRegion = parserFactory->getHrcLibrary().getRegion(&comment);
   stringRegion = parserFactory->getHrcLibrary().getRegion(&string);
-  stringContentRegion = parserFactory->getHrcLibrary().getRegion(&stringContent);
-  stringEdgeRegion = parserFactory->getHrcLibrary().getRegion(&stringEdge);
+  textRegion = parserFactory->getHrcLibrary().getRegion(&text);
   const Region* def_Outlined = parserFactory->getHrcLibrary().getRegion(&dso);
   const Region* def_Error = parserFactory->getHrcLibrary().getRegion(&dse);
   structOutliner = std::make_unique<Outliner>(baseEditor.get(), def_Outlined);
@@ -134,6 +131,9 @@ void FarEditor::reloadTypeSettings()
   if (value != nullptr && value->equals(&DTop)) {
     crossZOrder = 1;
   }
+
+  value = def->getParamValue(DSpellText);
+  spellTextByDefault = value != nullptr && value->equals(&DYes);
 
   // installs custom file properties
   backparse = ftype->getParamValueInt(DBackparse, backparse);
